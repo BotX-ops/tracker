@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Private Money Tracker</title>
+
+<style>
+:root {
+  --bg: #0f1115;
+  --card: #171a21;
+  --text: #e6e6e6;
+  --muted: #9aa0a6;
+  --accent: #7c7cff;
+  --danger: #ff6b6b;
+  --success: #2ecc71;
+}
+
+* {
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.container {
+  max-width: 420px;
+  margin: auto;
+  padding: 16px;
+}
+
+h1 {
+  text-align: center;
+  font-size: 22px;
+  margin-bottom: 16px;
+}
+
+.card {
+  background: var(--card);
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 14px;
+}
+
+input, button, select {
+  width: 100%;
+  padding: 12px;
+  margin-top: 8px;
+  border-radius: 10px;
+  border: none;
+  background: #222633;
+  color: var(--text);
+  font-size: 14px;
+}
+
+button {
+  background: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: #2a2f3f;
+}
+
+.row {
+  display: flex;
+  gap: 10px;
+}
+
+.row button {
+  flex: 1;
+}
+
+.list-item {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  margin-top: 6px;
+  color: var(--muted);
+}
+
+.badge {
+  color: var(--success);
+}
+
+.badge.red {
+  color: var(--danger);
+}
+
+.hidden {
+  display: none;
+}
+
+.pin-screen {
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pin-box {
+  width: 90%;
+  max-width: 320px;
+  background: var(--card);
+  padding: 20px;
+  border-radius: 16px;
+  text-align: center;
+}
+</style>
+</head>
+
+<body>
+
+<!-- PIN LOCK -->
+<div id="pinScreen" class="pin-screen">
+  <div class="pin-box">
+    <h2 id="pinTitle">Enter PIN</h2>
+    <input type="password" id="pinInput" placeholder="4-digit PIN" maxlength="4"/>
+    <button onclick="handlePin()">Unlock</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app" class="container hidden">
+  <h1>💰 My Money Tracker</h1>
+
+  <div class="card">
+    <strong>Today</strong>
+    <div class="list-item">Income <span class="badge" id="todayIncome">₹0</span></div>
+    <div class="list-item">Expense <span class="badge red" id="todayExpense">₹0</span></div>
+  </div>
+
+  <div class="card">
+    <input id="title" placeholder="Title (Food, Salary, Loan)"/>
+    <input id="amount" type="number" placeholder="Amount"/>
+    <select id="type">
+      <option value="income">Income</option>
+      <option value="expense">Expense</option>
+      <option value="loan">Loan Given</option>
+      <option value="receivable">Receivable</option>
+    </select>
+    <button onclick="addEntry()">Add Entry</button>
+  </div>
+
+  <div class="card">
+    <strong>History</strong>
+    <div id="history"></div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <button class="secondary" onclick="exportData()">Export</button>
+      <button class="secondary" onclick="importData()">Import</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = "money_data_secure";
+const PIN_KEY = "money_pin";
+
+let data = {
+  income: [],
+  expense: [],
+  loan: [],
+  receivable: []
+};
+
+function handlePin() {
+  const input = document.getElementById("pinInput").value;
+  const savedPin = localStorage.getItem(PIN_KEY);
+
+  if (!savedPin) {
+    localStorage.setItem(PIN_KEY, input);
+    unlock();
+  } else if (input === savedPin) {
+    unlock();
+  } else {
+    alert("Wrong PIN");
+  }
+}
+
+function unlock() {
+  document.getElementById("pinScreen").classList.add("hidden");
+  document.getElementById("app").classList.remove("hidden");
+  loadData();
+}
+
+function loadData() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) data = JSON.parse(saved);
+  render();
+}
+
+function saveData() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function addEntry() {
+  const title = title.value;
+  const amount = Number(amount.value);
+  const type = document.getElementById("type").value;
+
+  if (!title || !amount) return;
+
+  data[type].push({
+    title,
+    amount,
+    date: new Date().toISOString().slice(0,10)
+  });
+
+  saveData();
+  render();
+}
+
+function render() {
+  const today = new Date().toISOString().slice(0,10);
+  const incomeToday = data.income.filter(i=>i.date===today).reduce((a,b)=>a+b.amount,0);
+  const expenseToday = data.expense.filter(i=>i.date===today).reduce((a,b)=>a+b.amount,0);
+
+  todayIncome.textContent = "₹" + incomeToday;
+  todayExpense.textContent = "₹" + expenseToday;
+
+  history.innerHTML = "";
+  Object.keys(data).forEach(type=>{
+    data[type].slice(-5).reverse().forEach(item=>{
+      history.innerHTML += `
+        <div class="list-item">
+          ${item.title} (${type})
+          <span>₹${item.amount}</span>
+        </div>`;
+    });
+  });
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(data)], {type: "application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "money-backup.json";
+  a.click();
+}
+
+function importData() {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.onchange = e => {
+    const file = e.target.files[0];
+    const reader = new FileReader();
+    reader.onload = () => {
+      data = JSON.parse(reader.result);
+      saveData();
+      render();
+    };
+    reader.readAsText(file);
+  };
+  input.click();
+}
+</script>
+
+</body>
+</html>
